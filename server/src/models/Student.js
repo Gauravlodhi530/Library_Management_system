@@ -101,6 +101,5 @@ studentSchema.pre("validate", function () {
 });
 
 studentSchema.index({ fullName: "text", studentId: "text", phone: "text" });
-studentSchema.index({ email: 1 });
 
 module.exports = mongoose.model("Student", studentSchema);
