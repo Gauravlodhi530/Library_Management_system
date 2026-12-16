@@ -108,13 +108,12 @@ export default function Dashboard() {
   const [error, setError] = useState(null)
 
   const fetchDashboard = useCallback(async () => {
-    const [studRes, activeMemRes, pendingMemRes, payRes, planRes, expRes] = await Promise.all([
+    const [studRes, activeMemRes, pendingMemRes, payRes, planRes] = await Promise.all([
       getStudents({ limit: 1 }),
-      getMemberships({ status: 'active', limit: 1 }),
+      getMemberships({ status: 'active', limit: 5 }),
       getMemberships({ status: 'pending', limit: 1 }),
       getPayments({ limit: 5 }),
       getPlans({ status: 'active' }),
-      getMemberships({ status: 'active', limit: 5 }),
     ])
 
     return {
@@ -125,7 +124,7 @@ export default function Dashboard() {
         activePlans: planRes.data.count ?? 0,
       },
       recentPayments: payRes.data.data ?? [],
-      activeMemberships: expRes.data.data ?? [],
+      activeMemberships: activeMemRes.data.data ?? [],
     }
   }, [])
 

@@ -1,4 +1,5 @@
 const bcrypt = require("bcryptjs");
+const { timingSafeEqual } = require("crypto");
 const Admin = require("../models/Admin");
 const {
   signAuthToken,
@@ -19,20 +20,26 @@ const setupAdmin = async (req, res, next) => {
   try {
     const { name, email, password, setupKey } = req.body;
 
-     // Verify setup key
-    if (!setupKey || setupKey !== process.env.ADMIN_SETUP_KEY) {
+    const suppliedKey = Buffer.from(setupKey || "");
+    const expectedKey = Buffer.from(process.env.ADMIN_SETUP_KEY || "");
+
+    if (
+      expectedKey.length === 0 ||
+      suppliedKey.length !== expectedKey.length ||
+      !timingSafeEqual(suppliedKey, expectedKey)
+    ) {
       return res.status(403).json({
         success: false,
         message: "Invalid setup key",
       });
     }
 
-    const adminExists = await Admin.findOne({email});
+    const adminExists = await Admin.exists({});
 
     if (adminExists) {
       return res.status(403).json({
         success: false,
-        message: "Initial admin is already exit",
+        message: "Initial admin setup is already complete",
       });
     }
 

@@ -67,6 +67,8 @@ export default memo(function Login() {
         <img
           src={portalRole === 'admin' ? '/Admin Dashboard Office.png' : '/Study Smarter, Manage Better.png'}
           alt={portalRole === 'admin' ? 'Admin Dashboard' : 'Library'}
+          fetchPriority="high"
+          decoding="async"
           className="w-full h-full object-cover transition-opacity duration-500"
         />
       </div>

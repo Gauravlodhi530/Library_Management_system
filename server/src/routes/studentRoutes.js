@@ -28,25 +28,22 @@ const {
   updateOwnProfileSchema,
   changePasswordSchema,
 } = require("../validators/studentValidator");
-
-const validate = (schema) => (req, res, next) => {
-  const result = schema.safeParse(req.body);
-
-  if (!result.success) {
-    return res.status(400).json({
-      success: false,
-      message: "Validation failed",
-      errors: result.error.flatten().fieldErrors,
-    });
-  }
-
-  req.body = result.data;
-  next();
-};
+const validate = require("../middleware/validate");
+const rateLimiters = require("../middleware/rateLimiters");
 
 // Public student authentication routes
-router.post("/login", validate(loginStudentSchema), loginStudent);
-router.post("/register", validate(registerStudentSchema), registerStudent);
+router.post(
+  "/login",
+  rateLimiters.studentLogin,
+  validate(loginStudentSchema),
+  loginStudent
+);
+router.post(
+  "/register",
+  rateLimiters.studentRegistration,
+  validate(registerStudentSchema),
+  registerStudent
+);
 
 // Student self-service routes (must be declared before /:id)
 router.post("/logout", protect, studentOnly, logoutStudent);

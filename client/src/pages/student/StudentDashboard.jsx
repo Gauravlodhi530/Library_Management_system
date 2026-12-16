@@ -1,15 +1,20 @@
-import { useState, useEffect, memo } from 'react'
-import { Link } from 'react-router-dom'
-import { getOwnDashboard } from '../../services/studentService'
-import { formatDate, formatDateTime, formatINR } from '../../utils/format'
-import Card from '../../components/ui/Card'
-import Badge from '../../components/ui/Badge'
-import Button from '../../components/ui/Button'
-import Modal from '../../components/ui/Modal'
-import Alert from '../../components/ui/Alert'
-import Spinner from '../../components/ui/Spinner'
-import PageHeader from '../../components/ui/PageHeader'
-import EmptyState from '../../components/ui/EmptyState'
+import { useState, useEffect, memo } from "react";
+import { Link } from "react-router-dom";
+import { getOwnDashboard } from "../../services/studentService";
+import {
+  createOnlineOrder,
+  verifyOnlinePayment,
+} from "../../services/paymentService";
+import { useToast } from "../../hooks/useToast";
+import { formatDate, formatDateTime, formatINR } from "../../utils/format";
+import Card from "../../components/ui/Card";
+import Badge from "../../components/ui/Badge";
+import Button from "../../components/ui/Button";
+import Modal from "../../components/ui/Modal";
+import Alert from "../../components/ui/Alert";
+import Spinner from "../../components/ui/Spinner";
+import PageHeader from "../../components/ui/PageHeader";
+import EmptyState from "../../components/ui/EmptyState";
 import {
   MembershipIcon,
   CalendarIcon,
@@ -21,21 +26,28 @@ import {
   RefreshIcon,
   ReceiptIcon,
   ShieldIcon,
-} from '../../components/ui/Icons'
+  LinkIcon,
+} from "../../components/ui/Icons";
 
-const SummaryCard = memo(function SummaryCard({ label, value, sub, Icon, highlight = false }) {
+const SummaryCard = memo(function SummaryCard({
+  label,
+  value,
+  sub,
+  Icon,
+  highlight = false,
+}) {
   return (
     <Card
       hover
       className={`flex items-start gap-3 h-full ${
-        highlight ? 'border-gold-500/35 bg-gold-500/[0.06]' : ''
+        highlight ? "border-gold-500/35 bg-gold-500/[0.06]" : ""
       }`}
     >
       <div
         className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 border ${
           highlight
-            ? 'bg-gradient-to-br from-gold-400 to-gold-600 border-gold-300/50 text-forest-950 shadow-sm'
-            : 'bg-gradient-to-br from-gold-500/18 to-emerald-800/30 border-gold-500/25 text-gold-400'
+            ? "bg-gradient-to-br from-gold-400 to-gold-600 border-gold-300/50 text-forest-950 shadow-sm"
+            : "bg-gradient-to-br from-gold-500/18 to-emerald-800/30 border-gold-500/25 text-gold-400"
         }`}
       >
         <Icon className="w-4 h-4" />
@@ -45,13 +57,15 @@ const SummaryCard = memo(function SummaryCard({ label, value, sub, Icon, highlig
           {label}
         </p>
         <p className="text-cream-50 text-lg sm:text-xl font-bold leading-tight tabular-nums truncate">
-          {value ?? '—'}
+          {value ?? "—"}
         </p>
-        {sub && <p className="text-sand-400 text-[11px] mt-1 truncate">{sub}</p>}
+        {sub && (
+          <p className="text-sand-400 text-[11px] mt-1 truncate">{sub}</p>
+        )}
       </div>
     </Card>
-  )
-})
+  );
+});
 
 const InfoRow = memo(function InfoRow({ label, value }) {
   return (
@@ -59,42 +73,104 @@ const InfoRow = memo(function InfoRow({ label, value }) {
       <span className="text-sand-300 text-[10px] uppercase tracking-wider font-semibold">
         {label}
       </span>
-      <span className="text-cream-100 text-[13px] font-medium capitalize">{value || '—'}</span>
+      <span className="text-cream-100 text-[13px] font-medium capitalize">
+        {value || "—"}
+      </span>
     </div>
-  )
-})
+  );
+});
 
 export default function StudentDashboard() {
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [selectedPayment, setSelectedPayment] = useState(null)
-  const [reloadKey, setReloadKey] = useState(0)
+  const toast = useToast();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [selectedPayment, setSelectedPayment] = useState(null);
+  const [payingId, setPayingId] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    let cancelled = false
+    let cancelled = false;
     getOwnDashboard()
       .then((res) => {
-        if (cancelled) return
-        setData(res.data.data)
-        setError(null)
+        if (cancelled) return;
+        setData(res.data.data);
+        setError(null);
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message)
+        if (!cancelled) setError(err.message);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
+        if (!cancelled) setLoading(false);
+      });
     return () => {
-      cancelled = true
-    }
-  }, [reloadKey])
+      cancelled = true;
+    };
+  }, [reloadKey]);
 
   const handleRefresh = () => {
-    setLoading(true)
-    setError(null)
-    setReloadKey((k) => k + 1)
-  }
+    setLoading(true);
+    setError(null);
+    setReloadKey((k) => k + 1);
+  };
+
+  const handlePayOnline = async (payment) => {
+    const membershipId = payment?.membership?._id;
+    if (!membershipId) return;
+
+    if (!window.Razorpay) {
+      toast.error(
+        "Razorpay checkout script is not loaded. Refresh the page and try again.",
+      );
+      return;
+    }
+
+    setPayingId(membershipId);
+    try {
+      const { data: orderRes } = await createOnlineOrder({ membershipId });
+
+      const order = orderRes.data;
+
+      const rzp = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        name: "Library Management System",
+        description:
+          payment.membership?.planSnapshot?.name || "Membership Payment",
+        order_id: order.orderId,
+        prefill: {
+          name: data?.student?.fullName,
+          email: data?.student?.email,
+          contact: data?.student?.phone,
+        },
+        theme: { color: "#C9A84C" },
+        handler: async (response) => {
+          try {
+            await verifyOnlinePayment(response);
+            toast.success("Payment verified! Your membership is now active.");
+            setSelectedPayment(null);
+            setLoading(true);
+            setReloadKey((k) => k + 1);
+          } catch (verifyErr) {
+            toast.error(verifyErr.message);
+          } finally {
+            setPayingId(null);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setPayingId(null);
+            setReloadKey((k) => k + 1);
+          },
+        },
+      });
+      rzp.open();
+    } catch (err) {
+      toast.error(err.message);
+      setPayingId(null);
+    }
+  };
 
   if (loading && !data) {
     return (
@@ -102,29 +178,36 @@ export default function StudentDashboard() {
         <Spinner size="lg" />
         <p className="text-sand-300 text-xs">Loading your dashboard…</p>
       </div>
-    )
+    );
   }
 
-  const student = data?.student
-  const memberships = data?.memberships ?? []
-  const payments = data?.payments ?? []
+  const student = data?.student;
+  const memberships = data?.memberships ?? [];
+  const payments = data?.payments ?? [];
 
   const activeMembership =
-    memberships.find((m) => m.status === 'active') ??
-    memberships.find((m) => m.status === 'scheduled') ??
+    memberships.find((m) => m.status === "active") ??
+    memberships.find((m) => m.status === "scheduled") ??
     memberships[0] ??
-    null
+    null;
 
-  const paidPayments = payments.filter((p) => p.status === 'paid')
-  const totalPaidPaise = paidPayments.reduce((sum, p) => sum + (p.amountPaise || 0), 0)
+  const paidPayments = payments.filter((p) => p.status === "paid");
+  const totalPaidPaise = paidPayments.reduce(
+    (sum, p) => sum + (p.amountPaise || 0),
+    0,
+  );
 
   const daysRemaining =
-    activeMembership?.expiresAt && ['active', 'scheduled'].includes(activeMembership.status)
+    activeMembership?.expiresAt &&
+    ["active", "scheduled"].includes(activeMembership.status)
       ? Math.max(
           0,
-          Math.ceil((new Date(activeMembership.expiresAt) - new Date()) / (1000 * 60 * 60 * 24))
+          Math.ceil(
+            (new Date(activeMembership.expiresAt) - new Date()) /
+              (1000 * 60 * 60 * 24),
+          ),
         )
-      : null
+      : null;
 
   const formattedAddress = student?.address
     ? [
@@ -134,18 +217,25 @@ export default function StudentDashboard() {
         student.address.pincode,
       ]
         .filter(Boolean)
-        .join(', ')
-    : ''
+        .join(", ")
+    : "";
 
   return (
     <div className="max-w-5xl mx-auto space-y-4 animate-fade-in">
       <PageHeader
-        title={`Welcome, ${student?.fullName ?? 'Student'}`}
-        subtitle={`Member ID: ${student?.studentId ?? '—'}`}
+        title={`Welcome, ${student?.fullName ?? "Student"}`}
+        subtitle={`Member ID: ${student?.studentId ?? "—"}`}
         action={
           <div className="flex items-center gap-1.5">
-            <Button variant="secondary" size="sm" onClick={handleRefresh} disabled={loading}>
-              <RefreshIcon className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={loading}
+            >
+              <RefreshIcon
+                className={`w-3 h-3 ${loading ? "animate-spin" : ""}`}
+              />
               Refresh
             </Button>
             <Link to="/student/profile">
@@ -158,7 +248,9 @@ export default function StudentDashboard() {
         }
       />
 
-      {error && <Alert type="error" message={error} onDismiss={() => setError(null)} />}
+      {error && (
+        <Alert type="error" message={error} onDismiss={() => setError(null)} />
+      )}
 
       {/* Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
@@ -166,35 +258,44 @@ export default function StudentDashboard() {
           label="Membership Status"
           value={
             activeMembership
-              ? activeMembership.status.charAt(0).toUpperCase() + activeMembership.status.slice(1)
-              : 'No Plan'
+              ? activeMembership.status.charAt(0).toUpperCase() +
+                activeMembership.status.slice(1)
+              : "No Plan"
           }
-          sub={activeMembership?.planSnapshot?.name ?? 'No membership assigned yet'}
+          sub={
+            activeMembership?.planSnapshot?.name ?? "No membership assigned yet"
+          }
           Icon={MembershipIcon}
-          highlight={activeMembership?.status === 'active'}
+          highlight={activeMembership?.status === "active"}
         />
         <SummaryCard
           label="Expiry Date"
-          value={activeMembership?.expiresAt ? formatDate(activeMembership.expiresAt) : '—'}
+          value={
+            activeMembership?.expiresAt
+              ? formatDate(activeMembership.expiresAt)
+              : "—"
+          }
           sub={
             daysRemaining !== null
-              ? `${daysRemaining} day${daysRemaining === 1 ? '' : 's'} remaining`
-              : activeMembership?.status === 'pending'
-              ? 'Awaiting payment activation'
-              : 'No active expiry'
+              ? `${daysRemaining} day${daysRemaining === 1 ? "" : "s"} remaining`
+              : activeMembership?.status === "pending"
+                ? "Awaiting payment activation"
+                : "No active expiry"
           }
           Icon={CalendarIcon}
         />
         <SummaryCard
           label="Total Paid"
           value={formatINR(totalPaidPaise)}
-          sub={`${paidPayments.length} confirmed payment${paidPayments.length === 1 ? '' : 's'}`}
+          sub={`${paidPayments.length} confirmed payment${paidPayments.length === 1 ? "" : "s"}`}
           Icon={PaymentsIcon}
         />
         <SummaryCard
           label="Account Status"
-          value={student?.status === 'active' ? 'Active' : 'Inactive'}
-          sub={student?.createdAt ? `Joined ${formatDate(student.createdAt)}` : ''}
+          value={student?.status === "active" ? "Active" : "Inactive"}
+          sub={
+            student?.createdAt ? `Joined ${formatDate(student.createdAt)}` : ""
+          }
           Icon={ShieldIcon}
         />
       </div>
@@ -217,10 +318,12 @@ export default function StudentDashboard() {
 
           <div className="flex items-center gap-3 pb-3 mb-2 border-b border-sand-300/12">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-800 to-forest-900 border border-gold-500/35 flex items-center justify-center text-gold-300 font-bold text-base shrink-0">
-              {student?.fullName?.[0]?.toUpperCase() ?? 'S'}
+              {student?.fullName?.[0]?.toUpperCase() ?? "S"}
             </div>
             <div className="min-w-0">
-              <p className="text-cream-50 text-[13px] font-bold truncate">{student?.fullName}</p>
+              <p className="text-cream-50 text-[13px] font-bold truncate">
+                {student?.fullName}
+              </p>
               <p className="text-gold-300/90 text-[11px] font-mono truncate">
                 {student?.studentId}
               </p>
@@ -236,7 +339,7 @@ export default function StudentDashboard() {
                   <span className="truncate">{student.email}</span>
                 </span>
               ) : (
-                '—'
+                "—"
               )
             }
           />
@@ -249,12 +352,15 @@ export default function StudentDashboard() {
                   {student.phone}
                 </span>
               ) : (
-                '—'
+                "—"
               )
             }
           />
-          <InfoRow label="Date of Birth" value={formatDate(student?.dateOfBirth)} />
-          <InfoRow label="Gender" value={student?.gender?.replace(/_/g, ' ')} />
+          <InfoRow
+            label="Date of Birth"
+            value={formatDate(student?.dateOfBirth)}
+          />
+          <InfoRow label="Gender" value={student?.gender?.replace(/_/g, " ")} />
           <InfoRow
             label="Address"
             value={
@@ -264,7 +370,7 @@ export default function StudentDashboard() {
                   <span>{formattedAddress}</span>
                 </span>
               ) : (
-                'No address on file'
+                "No address on file"
               )
             }
           />
@@ -283,10 +389,10 @@ export default function StudentDashboard() {
             {activeMembership ? (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
-                  ['Plan', activeMembership.planSnapshot?.name],
-                  ['Fee', formatINR(activeMembership.amountPaise)],
-                  ['Start Date', formatDate(activeMembership.startDate)],
-                  ['Expiry Date', formatDate(activeMembership.expiresAt)],
+                  ["Plan", activeMembership.planSnapshot?.name],
+                  ["Fee", formatINR(activeMembership.amountPaise)],
+                  ["Start Date", formatDate(activeMembership.startDate)],
+                  ["Expiry Date", formatDate(activeMembership.expiresAt)],
                 ].map(([label, val]) => (
                   <div
                     key={label}
@@ -328,7 +434,7 @@ export default function StudentDashboard() {
                         <p className="text-sand-300 text-[11px] tabular-nums">
                           {m.startDate
                             ? `${formatDate(m.startDate)} – ${formatDate(m.expiresAt)}`
-                            : 'Awaiting activation'}
+                            : "Awaiting activation"}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -350,9 +456,6 @@ export default function StudentDashboard() {
               <h3 className="text-cream-50 font-bold text-[13px] gold-accent-left">
                 Payment History
               </h3>
-              <span className="text-sand-200 text-[11px] bg-forest-900/70 px-2 py-0.5 rounded-full border border-sand-300/15 tabular-nums">
-                {payments.length} records
-              </span>
             </div>
 
             {payments.length === 0 ? (
@@ -367,13 +470,20 @@ export default function StudentDashboard() {
                 <table className="w-full text-[13px]">
                   <thead>
                     <tr className="border-b border-sand-300/12 bg-forest-900/55">
-                      {['Date', 'Plan', 'Method', 'Amount', 'Status', 'Receipt'].map((h, i) => (
+                      {[
+                        "Date",
+                        "Plan",
+                        "Method",
+                        "Amount",
+                        "Status",
+                        "Receipt",
+                      ].map((h, i) => (
                         <th
                           key={h}
                           className={`text-left text-sand-300 font-semibold px-2.5 py-2.5 sm:px-4 uppercase text-[10px] tracking-wider
-                            ${i === 1 ? 'hidden sm:table-cell' : ''}
-                            ${i === 2 ? 'hidden md:table-cell' : ''}
-                            ${i === 5 ? 'text-right' : ''}`}
+                            ${i === 1 ? "hidden sm:table-cell" : ""}
+                            ${i === 2 ? "hidden md:table-cell" : ""}
+                            ${i === 5 ? "text-right" : ""}`}
                         >
                           {h}
                         </th>
@@ -386,17 +496,20 @@ export default function StudentDashboard() {
                         key={p._id}
                         onClick={() => setSelectedPayment(p)}
                         className={`table-row-hover border-b border-sand-300/10 cursor-pointer ${
-                          i % 2 === 1 ? 'bg-forest-900/25' : ''
+                          i % 2 === 1 ? "bg-forest-900/25" : ""
                         }`}
                       >
                         <td className="px-2.5 py-2 sm:px-4 sm:py-2.5 text-cream-100 text-xs tabular-nums whitespace-nowrap">
                           {formatDate(p.paidAt || p.createdAt)}
                         </td>
                         <td className="px-2.5 py-2 sm:px-4 sm:py-2.5 text-sand-200 hidden sm:table-cell">
-                          {p.membership?.planSnapshot?.name ?? 'Membership'}
+                          {p.membership?.planSnapshot?.name ?? "Membership"}
                         </td>
                         <td className="px-2.5 py-2 sm:px-4 sm:py-2.5 hidden md:table-cell">
-                          <Badge status={p.method} label={p.method?.replace(/_/g, ' ')} />
+                          <Badge
+                            status={p.method}
+                            label={p.method?.replace(/_/g, " ")}
+                          />
                         </td>
                         <td className="px-2.5 py-2 sm:px-4 sm:py-2.5 text-gold-300 font-bold tabular-nums whitespace-nowrap">
                           {formatINR(p.amountPaise)}
@@ -405,9 +518,31 @@ export default function StudentDashboard() {
                           <Badge status={p.status} />
                         </td>
                         <td className="px-2.5 py-2 sm:px-4 sm:py-2.5 text-right whitespace-nowrap">
-                          <span className="text-gold-300 text-[11px] font-semibold">
-                            {p.receiptNumber || 'View →'}
-                          </span>
+                          {p.status === "pending" && p.membership?._id ? (
+                            (p.retryCount ?? 0) < 3 ? (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                loading={payingId === p.membership._id}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handlePayOnline(p);
+                                }}
+                                title={`Attempt ${(p.retryCount ?? 0) + 1} of 3`}
+                              >
+                                <LinkIcon className="w-3 h-3" />
+                                Pay Online
+                              </Button>
+                            ) : (
+                              <span className="text-sand-400 text-[11px] font-medium">
+                                Max attempts (3/3)
+                              </span>
+                            )
+                          ) : (
+                            <span className="text-gold-300 text-[11px] font-semibold">
+                              {p.receiptNumber || "View →"}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -424,7 +559,7 @@ export default function StudentDashboard() {
         open={!!selectedPayment}
         onClose={() => setSelectedPayment(null)}
         title="Payment Receipt"
-        subtitle={selectedPayment?.receiptNumber || 'Transaction details'}
+        subtitle={selectedPayment?.receiptNumber || "Transaction details"}
         maxWidth="max-w-sm"
       >
         {selectedPayment && (
@@ -446,21 +581,29 @@ export default function StudentDashboard() {
                   </span>
                 }
               />
-              <InfoRow label="Status" value={<Badge status={selectedPayment.status} />} />
+              <InfoRow
+                label="Status"
+                value={<Badge status={selectedPayment.status} />}
+              />
               <InfoRow
                 label="Method"
-                value={selectedPayment.method?.replace(/_/g, ' ')}
+                value={selectedPayment.method?.replace(/_/g, " ")}
               />
               <InfoRow
                 label="Paid At"
                 value={
                   <span className="tabular-nums normal-case">
-                    {formatDateTime(selectedPayment.paidAt || selectedPayment.createdAt)}
+                    {formatDateTime(
+                      selectedPayment.paidAt || selectedPayment.createdAt,
+                    )}
                   </span>
                 }
               />
               {selectedPayment.membership?.planSnapshot?.name && (
-                <InfoRow label="Plan" value={selectedPayment.membership.planSnapshot.name} />
+                <InfoRow
+                  label="Plan"
+                  value={selectedPayment.membership.planSnapshot.name}
+                />
               )}
               {selectedPayment.reference && (
                 <InfoRow
@@ -473,9 +616,32 @@ export default function StudentDashboard() {
                 />
               )}
             </div>
+
+            {selectedPayment.status === "pending" &&
+              selectedPayment.membership?._id && (
+                <div className="pt-2 border-t border-sand-300/12">
+                  {(selectedPayment.retryCount ?? 0) < 3 ? (
+                    <Button
+                      variant="primary"
+                      className="w-full justify-center"
+                      loading={payingId === selectedPayment.membership._id}
+                      onClick={() => handlePayOnline(selectedPayment)}
+                    >
+                      <LinkIcon className="w-3.5 h-3.5" />
+                      Pay Online (Attempt{" "}
+                      {(selectedPayment.retryCount ?? 0) + 1}/3)
+                    </Button>
+                  ) : (
+                    <p className="text-center text-sand-300 text-xs">
+                      Maximum 3 payment attempts reached. Please contact the
+                      library administrator.
+                    </p>
+                  )}
+                </div>
+              )}
           </div>
         )}
       </Modal>
     </div>
-  )
+  );
 }

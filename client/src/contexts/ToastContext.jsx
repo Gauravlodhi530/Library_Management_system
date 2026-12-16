@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, memo } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { ToastContext } from './contextInstances'
 import { CheckIcon, AlertIcon, InfoIcon, WarningIcon, CloseIcon } from '../components/ui/Icons'
 
@@ -76,12 +76,16 @@ export function ToastProvider({ children }) {
   }, [])
 
   const success = useCallback((msg, dur) => toast(msg, 'success', dur), [toast])
-  const error   = useCallback((msg, dur) => toast(msg, 'error', dur), [toast])
-  const info    = useCallback((msg, dur) => toast(msg, 'info', dur), [toast])
+  const error = useCallback((msg, dur) => toast(msg, 'error', dur), [toast])
+  const info = useCallback((msg, dur) => toast(msg, 'info', dur), [toast])
   const warning = useCallback((msg, dur) => toast(msg, 'warning', dur), [toast])
+  const contextValue = useMemo(
+    () => ({ toast, success, error, info, warning }),
+    [toast, success, error, info, warning]
+  )
 
   return (
-    <ToastContext.Provider value={{ toast, success, error, info, warning }}>
+    <ToastContext.Provider value={contextValue}>
       {children}
       <div
         aria-live="polite"

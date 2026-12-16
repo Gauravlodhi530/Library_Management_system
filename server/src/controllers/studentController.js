@@ -2,6 +2,7 @@ const bcrypt = require("bcryptjs");
 const Student = require("../models/Student");
 const Membership = require("../models/Membership");
 const Payment = require("../models/Payment");
+const getPagination = require("../utils/pagination");
 const {
   signAuthToken,
   setTokenCookie,
@@ -26,7 +27,7 @@ const generateStudentToken = (student) =>
 
 const ensureUniqueEmail = async (email, excludeId = null) => {
   if (!email) return;
-  const filter = { email, archivedAt: null };
+  const filter = { email };
   if (excludeId) filter._id = { $ne: excludeId };
   const existing = await Student.findOne(filter).select("_id");
   if (existing) {
@@ -85,6 +86,13 @@ const getStudents = async (req, res, next) => {
       limit = 10,
     } = req.query;
 
+    if (typeof search !== "string" || search.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Search must be a string of at most 100 characters",
+      });
+    }
+
     const filter = { archivedAt: null };
 
     if (status && ["active", "inactive"].includes(status)) {
@@ -92,23 +100,23 @@ const getStudents = async (req, res, next) => {
     }
 
     if (search.trim()) {
+      const searchTerm = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       filter.$or = [
-        { fullName: { $regex: search, $options: "i" } },
-        { studentId: { $regex: search, $options: "i" } },
-        { phone: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
+        { fullName: { $regex: searchTerm, $options: "i" } },
+        { studentId: { $regex: searchTerm, $options: "i" } },
+        { phone: { $regex: searchTerm, $options: "i" } },
+        { email: { $regex: searchTerm, $options: "i" } },
       ];
     }
 
-    const pageNumber = Math.max(1, Number(page) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number(limit) || 10));
+    const pagination = getPagination({ page, limit });
 
     const [students, total] = await Promise.all([
       Student.find(filter)
         .select("-password -tokenVersion")
         .sort({ createdAt: -1 })
-        .skip((pageNumber - 1) * pageSize)
-        .limit(pageSize),
+        .skip(pagination.skip)
+        .limit(pagination.limit),
 
       Student.countDocuments(filter),
     ]);
@@ -118,9 +126,9 @@ const getStudents = async (req, res, next) => {
       data: students,
       pagination: {
         total,
-        page: pageNumber,
-        limit: pageSize,
-        totalPages: Math.ceil(total / pageSize),
+        page: pagination.page,
+        limit: pagination.limit,
+        totalPages: Math.ceil(total / pagination.limit),
       },
     });
   } catch (error) {

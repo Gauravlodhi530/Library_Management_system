@@ -1,22 +1,27 @@
-import { memo } from 'react'
+import { memo, useId } from 'react'
 import { AlertIcon } from './Icons'
 
 const Select = memo(function Select({
   label,
   error,
+  id,
   className = '',
   containerClass = '',
   children,
   ...props
 }) {
+  const generatedId = useId()
+  const selectId = id ?? generatedId
+
   return (
     <div className={`flex flex-col gap-1 ${containerClass}`}>
       {label && (
-        <label className="text-[10px] font-semibold text-sand-300 uppercase tracking-wider">
+        <label htmlFor={selectId} className="text-[10px] font-semibold text-sand-300 uppercase tracking-wider">
           {label}
         </label>
       )}
       <select
+        id={selectId}
         className={`w-full bg-forest-900/80 border ${
           error ? 'border-gold-400/75' : 'border-sand-300/20'
         } rounded-lg px-3 py-2 min-h-[36px] text-cream-100 text-[13px] appearance-none cursor-pointer

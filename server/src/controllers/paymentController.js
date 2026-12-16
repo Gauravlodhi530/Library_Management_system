@@ -4,6 +4,7 @@ const Payment = require("../models/Payment");
 const Membership = require("../models/Membership");
 const razorpay = require("../services/razorpayService");
 const { confirmPayment } = require("../services/paymentService");
+const getPagination = require("../utils/pagination");
 
 // Admin records and confirms cash/manual UPI payment.
 const createManualPayment = async (req, res, next) => {
@@ -66,7 +67,17 @@ const createOnlineOrder = async (req, res, next) => {
     if (!membership || membership.status !== "pending") {
       return res.status(400).json({
         success: false,
-        message: "A pending membership is required",
+        message: "Membership is required",
+      });
+    }
+
+    if (
+      req.user.role === "student" &&
+      membership.student.toString() !== req.user.studentId
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only pay for your own membership",
       });
     }
 
@@ -76,11 +87,34 @@ const createOnlineOrder = async (req, res, next) => {
       status: "pending",
     });
 
-    if (existing) {
-      return res.status(409).json({
-        success: false,
-        message: "An online payment is already pending for this membership",
-        data: existing,
+    if (existing && existing.gateway?.orderId) {
+      let retryCount = existing.retryCount || 0;
+
+      if (req.user.role === "student" && retryCount >= 3) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Maximum 3 payment attempts reached. Please contact the library administrator.",
+        });
+      }
+
+      if (req.user.role === "student") {
+        retryCount += 1;
+        existing.retryCount = retryCount;
+        await existing.save();
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Resuming pending payment order",
+        data: {
+          paymentId: existing._id,
+          orderId: existing.gateway.orderId,
+          amount: existing.amountPaise,
+          currency: existing.currency || "INR",
+          keyId: process.env.RAZORPAY_KEY_ID,
+          retryCount,
+        },
       });
     }
 
@@ -139,6 +173,16 @@ const verifyOnlinePayment = async (req, res, next) => {
       return res.status(404).json({
         success: false,
         message: "Payment order not found",
+      });
+    }
+
+    if (
+      req.user.role === "student" &&
+      payment.student.toString() !== req.user.studentId
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only verify your own payment",
       });
     }
 
@@ -207,8 +251,7 @@ const getPayments = async (req, res, next) => {
       filter.status = req.query.status;
     }
 
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
+    const pagination = getPagination(req.query);
 
     const [payments, total] = await Promise.all([
       Payment.find(filter)
@@ -216,8 +259,8 @@ const getPayments = async (req, res, next) => {
         .populate("membership", "status startDate expiresAt")
         .populate("confirmedBy", "name email")
         .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit),
+        .skip(pagination.skip)
+        .limit(pagination.limit),
 
       Payment.countDocuments(filter),
     ]);
@@ -227,9 +270,9 @@ const getPayments = async (req, res, next) => {
       data: payments,
       pagination: {
         total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
+        page: pagination.page,
+        limit: pagination.limit,
+        totalPages: Math.ceil(total / pagination.limit),
       },
     });
   } catch (error) {

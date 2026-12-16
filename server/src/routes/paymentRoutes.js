@@ -19,28 +19,15 @@ const {
   onlineOrderSchema,
   verifyPaymentSchema,
 } = require("../validators/paymentValidator");
+const validate = require("../middleware/validate");
 
-const validate = (schema) => (req, res, next) => {
-  const result = schema.safeParse(req.body);
-
-  if (!result.success) {
-    return res.status(400).json({
-      success: false,
-      message: "Validation failed",
-      errors: result.error.flatten().fieldErrors,
-    });
-  }
-
-  req.body = result.data;
-  next();
-};
-
-// Admin payment routes. The Razorpay webhook is mounted in app.js
+// Payment routes. The Razorpay webhook is mounted in app.js
 // before JSON parsing so the raw body stays available for signature checks.
-router.use(protect, adminOnly);
+router.use(protect);
 
 router.post(
   "/manual",
+  adminOnly,
   validate(manualPaymentSchema),
   createManualPayment
 );
@@ -57,7 +44,7 @@ router.post(
   verifyOnlinePayment
 );
 
-router.get("/", getPayments);
-router.get("/:id", getPaymentById);
+router.get("/", adminOnly, getPayments);
+router.get("/:id", adminOnly, getPaymentById);
 
 module.exports = router;

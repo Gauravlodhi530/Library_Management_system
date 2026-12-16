@@ -2,6 +2,7 @@ const Student = require("../models/Student");
 const MembershipPlan = require("../models/MembershipPlan");
 const Membership = require("../models/Membership");
 const { calculateExpiry } = require("../utils/membershipDate");
+const getPagination = require("../utils/pagination");
 
 // Create a pending membership.
 const createMembership = async (req, res, next) => {
@@ -156,16 +157,15 @@ const getMemberships = async (req, res, next) => {
       filter.status = req.query.status;
     }
 
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
+    const pagination = getPagination(req.query);
 
     const [memberships, total] = await Promise.all([
       Membership.find(filter)
         .populate("student", "studentId fullName phone")
         .populate("plan", "name")
         .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit),
+        .skip(pagination.skip)
+        .limit(pagination.limit),
 
       Membership.countDocuments(filter),
     ]);
@@ -175,9 +175,9 @@ const getMemberships = async (req, res, next) => {
       data: memberships,
       pagination: {
         total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
+        page: pagination.page,
+        limit: pagination.limit,
+        totalPages: Math.ceil(total / pagination.limit),
       },
     });
   } catch (error) {
@@ -236,12 +236,12 @@ const deleteMembership = async (req, res, next) => {
       });
     }
 
-    const cancellable = ["pending", "active", "scheduled"];
+    const cancellable = ["pending", "active"];
 
     if (!cancellable.includes(membership.status)) {
       return res.status(400).json({
         success: false,
-        message: "Only pending, active, or scheduled memberships can be cancelled",
+        message: "Only pending and active memberships can be cancelled",
       });
     }
 

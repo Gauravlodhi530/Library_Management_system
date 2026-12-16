@@ -20,6 +20,7 @@ import Alert from '../components/ui/Alert'
 import Spinner from '../components/ui/Spinner'
 import Pagination from '../components/ui/Pagination'
 import PageHeader from '../components/ui/PageHeader'
+import Table from '../components/ui/Table'
 import FilterPills from '../components/ui/FilterPills'
 import EmptyState from '../components/ui/EmptyState'
 import { SearchIcon, PlusIcon, EditIcon, EyeIcon, EyeOffIcon, TrashIcon, StudentsIcon } from '../components/ui/Icons'
@@ -358,8 +359,7 @@ export default function Students() {
             }}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
+          <Table>
               <thead>
                 <tr className="border-b border-sand-300/12 bg-forest-900/55">
                   {['Student ID', 'Name', 'Phone', 'Joined', 'Status', 'Actions'].map((h, i) => (
@@ -389,8 +389,7 @@ export default function Students() {
                   />
                 ))}
               </tbody>
-            </table>
-          </div>
+          </Table>
         )}
         {pagination && pagination.totalPages > 1 && (
           <div className="px-4 py-2.5 border-t border-sand-300/12 bg-forest-900/30">
@@ -440,7 +439,7 @@ export default function Students() {
               placeholder="student@example.com"
             />
             <Input
-              label={editTarget ? 'New Password (Optional)' : 'Login Password'}
+              label={editTarget ? 'New Password ' : 'Login Password *'}
               name="password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"

@@ -6,7 +6,6 @@ const studentSchema = new mongoose.Schema(
     studentId: {
       type: String,
       unique: true,
-      index: true,
     },
 
     fullName: {
@@ -28,7 +27,6 @@ const studentSchema = new mongoose.Schema(
       type: String,
       select: false,
       default: null,
-      required: true,
     },
 
     role: {
@@ -99,7 +97,5 @@ studentSchema.pre("validate", function () {
     this.studentId = `LIB-${Date.now()}-${suffix}`;
   }
 });
-
-studentSchema.index({ fullName: "text", studentId: "text", phone: "text" });
 
 module.exports = mongoose.model("Student", studentSchema);

@@ -132,6 +132,8 @@ export default memo(function AdminRegister() {
         <img
           src="/Study Smarter, Manage Better.png"
           alt="Library"
+          fetchPriority="high"
+          decoding="async"
           className="w-full h-full object-cover"
         />
       </div>

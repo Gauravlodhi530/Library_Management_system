@@ -6,7 +6,6 @@ import {
   activateMembership,
   deleteMembership,
 } from '../services/membershipService'
-import { createOnlineOrder, verifyOnlinePayment } from '../services/paymentService'
 import { getStudents } from '../services/studentService'
 import { getPlans } from '../services/planService'
 import { useToast } from '../hooks/useToast'
@@ -20,10 +19,11 @@ import Modal from '../components/ui/Modal'
 import Alert from '../components/ui/Alert'
 import Spinner from '../components/ui/Spinner'
 import Pagination from '../components/ui/Pagination'
+import Table from '../components/ui/Table'
 import PageHeader from '../components/ui/PageHeader'
 import FilterPills from '../components/ui/FilterPills'
 import EmptyState from '../components/ui/EmptyState'
-import { PlusIcon, MembershipIcon, TrashIcon, LinkIcon } from '../components/ui/Icons'
+import { PlusIcon, MembershipIcon, TrashIcon } from '../components/ui/Icons'
 
 const STATUS_OPTIONS = ['', 'pending', 'active', 'scheduled', 'expired', 'cancelled']
 
@@ -60,9 +60,6 @@ export default function Memberships() {
   // Delete confirm
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
-
-  // Razorpay online payment
-  const [payingOnlineId, setPayingOnlineId] = useState(null)
 
   const triggerReload = useCallback(() => setReloadKey((k) => k + 1), [])
 
@@ -179,55 +176,6 @@ export default function Memberships() {
     }
   }
 
-  // Open Razorpay checkout for a pending membership
-  const handleSendOnlinePayment = async (membership) => {
-    setPayingOnlineId(membership._id)
-    try {
-      const { data } = await createOnlineOrder({ membershipId: membership._id })
-      const { orderId, amount, currency, keyId, paymentId } = data.data
-
-      const options = {
-        key: keyId,
-        amount,
-        currency,
-        name: 'LibraryMS',
-        description: `Membership: ${membership.planSnapshot?.name}`,
-        order_id: orderId,
-        handler: async (response) => {
-          try {
-            const verifyRes = await verifyOnlinePayment({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            })
-            toast.success(verifyRes.data.message || 'Online payment verified!')
-            setLoading(true)
-            triggerReload()
-          } catch (err) {
-            toast.error(`Payment verification failed: ${err.message}`)
-          }
-        },
-        prefill: {
-          name: membership.student?.fullName,
-        },
-        theme: { color: '#CC8C08' },
-        modal: {
-          ondismiss: () => setPayingOnlineId(null),
-        },
-      }
-
-      const rzp = new window.Razorpay(options)
-      rzp.on('payment.failed', (response) => {
-        toast.error(`Payment failed: ${response.error.description}`)
-        setPayingOnlineId(null)
-      })
-      rzp.open()
-    } catch (err) {
-      toast.error(err.message)
-      setPayingOnlineId(null)
-    }
-  }
-
   const selectedPlan = plans.find((p) => p._id === createForm.planId)
 
   return (
@@ -270,8 +218,7 @@ export default function Memberships() {
             onAction={() => (statusFilter ? handleStatusChange('') : openCreate())}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
+          <Table>
               <thead>
                 <tr className="border-b border-sand-300/12 bg-forest-900/55">
                   {['Student', 'Plan', 'Amount', 'Start', 'Expires', 'Status', 'Actions'].map((h, i) => (
@@ -323,23 +270,11 @@ export default function Memberships() {
                     <td className="px-2.5 py-2 sm:px-4 sm:py-2.5">
                       <div className="flex items-center justify-end gap-1 flex-wrap">
                         {m.status === 'pending' && (
-                          <>
-                            <Button variant="primary" size="sm" onClick={() => openActivate(m)}>
-                              Activate
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              loading={payingOnlineId === m._id}
-                              onClick={() => handleSendOnlinePayment(m)}
-                              title="Collect payment via Razorpay"
-                            >
-                              <LinkIcon className="w-3 h-3" />
-                              <span className="hidden sm:inline">Pay Online</span>
-                            </Button>
-                          </>
+                          <Button variant="primary" size="sm" onClick={() => openActivate(m)}>
+                            Activate
+                          </Button>
                         )}
-                        {['pending', 'active', 'scheduled'].includes(m.status) && (
+                        {['pending', 'active'].includes(m.status) && (
                           <Button
                             variant="danger"
                             size="sm"
@@ -354,8 +289,7 @@ export default function Memberships() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+          </Table>
         )}
         {pagination && pagination.totalPages > 1 && (
           <div className="px-4 py-2.5 border-t border-sand-300/12 bg-forest-900/30">
@@ -424,7 +358,7 @@ export default function Memberships() {
 
             <p className="text-sand-200 text-[11px] bg-forest-900/60 border border-sand-300/12 rounded-lg px-3 py-2 leading-relaxed">
               Creates a <span className="text-gold-300 font-semibold">pending</span> membership.
-              Then use <strong>Activate</strong> for cash/UPI or <strong>Pay Online</strong> for Razorpay.
+              Use <strong>Activate</strong> for cash or manual UPI. Online payments are available from the Payments page.
             </p>
 
             <div className="flex justify-end gap-2 pt-2.5 border-t border-sand-300/15">

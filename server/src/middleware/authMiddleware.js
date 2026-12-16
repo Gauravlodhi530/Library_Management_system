@@ -19,7 +19,9 @@ const protect = async (req, res, next) => {
     );
 
     if (decoded.role === "admin") {
-      const admin = await Admin.findById(decoded.id);
+      const admin = await Admin.findById(decoded.id).select(
+        "_id isActive tokenVersion"
+      );
 
       if (
         !admin ||
@@ -38,7 +40,9 @@ const protect = async (req, res, next) => {
         tokenVersion: admin.tokenVersion,
       };
     } else if (decoded.role === "student") {
-      const student = await Student.findById(decoded.studentId || decoded.id);
+      const student = await Student.findById(
+        decoded.studentId || decoded.id
+      ).select("_id archivedAt status tokenVersion");
 
       if (
         !student ||
@@ -65,13 +69,16 @@ const protect = async (req, res, next) => {
       });
     }
 
-    next();
-
+    return next();
   } catch (error) {
-    return res.status(401).json({
-      success: false,
-      message: "Invalid or expired token",
-    });
+    if (error instanceof jwt.JsonWebTokenError) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid or expired token",
+      });
+    }
+
+    return next(error);
   }
 };
 

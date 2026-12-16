@@ -10,6 +10,7 @@ import Modal from '../components/ui/Modal'
 import Spinner from '../components/ui/Spinner'
 import Pagination from '../components/ui/Pagination'
 import Alert from '../components/ui/Alert'
+import Table from '../components/ui/Table'
 import Button from '../components/ui/Button'
 import Select from '../components/ui/Select'
 import Input from '../components/ui/Input'
@@ -44,6 +45,7 @@ export default function Payments() {
   // Pending memberships section
   const [pendingMemberships, setPendingMemberships] = useState([])
   const [pendingLoading, setPendingLoading] = useState(true)
+  const [pendingLoadError, setPendingLoadError] = useState(null)
   const [payingOnlineId, setPayingOnlineId] = useState(null)
 
   // Manual payment modal
@@ -54,7 +56,11 @@ export default function Payments() {
   const [recording, setRecording] = useState(false)
   const [manualError, setManualError] = useState(null)
 
-  const triggerReload = useCallback(() => setReloadKey((k) => k + 1), [])
+  const triggerReload = useCallback(() => {
+    setPendingLoading(true)
+    setPendingLoadError(null)
+    setReloadKey((k) => k + 1)
+  }, [])
 
   // Load payments list
   useEffect(() => {
@@ -74,13 +80,14 @@ export default function Payments() {
   // Load pending memberships (awaiting payment)
   useEffect(() => {
     let cancelled = false
-    setPendingLoading(true)
     getMemberships({ status: 'pending', limit: 100 })
       .then(({ data }) => {
         if (cancelled) return
         setPendingMemberships(data.data ?? [])
       })
-      .catch(() => {})
+      .catch((err) => {
+        if (!cancelled) setPendingLoadError(err.message)
+      })
       .finally(() => { if (!cancelled) setPendingLoading(false) })
     return () => { cancelled = true }
   }, [reloadKey])
@@ -216,18 +223,31 @@ export default function Payments() {
           <p className="text-sand-300 text-[11px]">Memberships assigned but payment not yet collected</p>
         </div>
 
+        {pendingLoadError && (
+          <div className="px-4 pt-3">
+            <Alert
+              type="error"
+              message={pendingLoadError}
+              onDismiss={() => setPendingLoadError(null)}
+            />
+          </div>
+        )}
+
         {pendingLoading ? (
           <div className="flex items-center justify-center h-20 gap-2.5">
             <Spinner size="sm" />
             <p className="text-sand-300 text-xs">Loading…</p>
+          </div>
+        ) : pendingLoadError ? (
+          <div className="px-4 py-5 text-center">
+            <p className="text-sand-300 text-xs">Pending payments are temporarily unavailable.</p>
           </div>
         ) : pendingMemberships.length === 0 ? (
           <div className="px-4 py-5 text-center">
             <p className="text-sand-300 text-xs">No pending memberships — all payments are collected.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
+          <Table>
               <thead>
                 <tr className="border-b border-sand-300/10 bg-forest-900/45">
                   {['Student', 'Plan', 'Amount Due', 'Assigned On', 'Actions'].map((h, i) => (
@@ -301,8 +321,7 @@ export default function Payments() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+          </Table>
         )}
       </Card>
 
@@ -334,8 +353,7 @@ export default function Payments() {
             onAction={() => (statusFilter ? handleStatusChange('') : openManualModal())}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
+          <Table>
               <thead>
                 <tr className="border-b border-sand-300/12 bg-forest-900/55">
                   {['Student', 'Amount', 'Method', 'Date', 'Status', 'Receipt'].map((h, i) => (
@@ -400,8 +418,7 @@ export default function Payments() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+          </Table>
         )}
         {pagination && pagination.totalPages > 1 && (
           <div className="px-4 py-2.5 border-t border-sand-300/12 bg-forest-900/30">

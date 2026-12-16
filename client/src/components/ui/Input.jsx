@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useId } from 'react'
 import { AlertIcon } from './Icons'
 
 const Input = memo(function Input({
@@ -6,14 +6,18 @@ const Input = memo(function Input({
   error,
   icon: Icon,
   rightElement,
+  id,
   className = '',
   containerClass = '',
   ...props
 }) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
+
   return (
     <div className={`flex flex-col gap-1 ${containerClass}`}>
       {label && (
-        <label className="text-[10px] font-semibold text-sand-300 uppercase tracking-wider">
+        <label htmlFor={inputId} className="text-[10px] font-semibold text-sand-300 uppercase tracking-wider">
           {label}
         </label>
       )}
@@ -24,6 +28,7 @@ const Input = memo(function Input({
           </span>
         )}
         <input
+          id={inputId}
           className={`w-full bg-forest-900/80 border ${
             error
               ? 'border-gold-400/75 focus:border-gold-300 focus:ring-gold-400/20'

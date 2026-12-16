@@ -58,6 +58,12 @@ const paymentSchema = new mongoose.Schema(
       signature: { type: String, default: null },
     },
 
+    retryCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     paidAt: {
       type: Date,
       default: null,

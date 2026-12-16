@@ -1,26 +1,3 @@
-const addOneMonth = (date) => {
-  const result = new Date(date);
-
-  const originalDay = result.getUTCDate();
-
-  // Move to the first day of the next month.
-  result.setUTCDate(1);
-  result.setUTCMonth(result.getUTCMonth() + 1);
-
-  // Clamp to the last valid day of the target month.
-  const lastDay = new Date(
-    Date.UTC(
-      result.getUTCFullYear(),
-      result.getUTCMonth() + 1,
-      0
-    )
-  ).getUTCDate();
-
-  result.setUTCDate(Math.min(originalDay, lastDay));
-
-  return result;
-};
-
 const calculateExpiry = (startDate, durationMonths = 1) => {
   const expiry = new Date(startDate);
 
@@ -43,6 +20,5 @@ const calculateExpiry = (startDate, durationMonths = 1) => {
 };
 
 module.exports = {
-  addOneMonth,
   calculateExpiry,
 };
